@@ -67,9 +67,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SLOT: ${{ steps.wait.outputs.slot }}
+          RUN_DATE: ${{ steps.wait.outputs.run_date }}
         run: |
           if [ "$SLOT" = "now" ]; then echo "skip=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          since=$(date -u -d '-10 hours' +%Y-%m-%dT%H:%M:%SZ)
+          # Look for any run of this slot created from 12h before the slot's start (UK time) onwards, not just the
+          # last 10h: on 2 Dec the backup cron was created at 04:31, did the midday check, and the 12:00 run queued
+          # behind it until 15:42, missed it with a 10h window and ran the whole midday check a second time.
+          since=$(python3 -c "import os; from datetime import datetime, timedelta; from zoneinfo import ZoneInfo; h={'morning': 3, 'midday': 12}[os.environ['SLOT']]; t=datetime.strptime(os.environ['RUN_DATE'], '%Y-%m-%d').replace(hour=h, tzinfo=ZoneInfo('Europe/London')) - timedelta(hours=12); print(t.astimezone(ZoneInfo('UTC')).strftime('%Y-%m-%dT%H:%M:%SZ'))")
+          echo "Looking for earlier ${SLOT} runs created since ${since}."
           earlier=$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/workflows/cord-auto.yml/runs" \
             -f created=">=${since}" -f per_page=50 \
             --jq "[.workflow_runs[] | select(.id < ${GITHUB_RUN_ID} and .display_title == \"Cord check: ${SLOT}\" and (.status != \"completed\" or .conclusion == \"success\"))] | length")

@@ -1,0 +1,30 @@
+name: Remove listed jobs (manual)
+
+# Elma, 2 Dec 2026: remove a given list of external listing ids, e.g. after re-checking the Manual check tab by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      listing_ids:
+        description: "Listing ids to remove, separated by commas (max 600)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  remove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests
+      - name: Remove the listings
+        env:
+          CORD_ADMIN_EMAIL: ${{ secrets.CORD_ADMIN_EMAIL }}
+          CORD_ADMIN_PASSWORD: ${{ secrets.CORD_ADMIN_PASSWORD }}
+          LISTING_IDS: ${{ inputs.listing_ids }}
+        run: python scripts/remove_ids.py

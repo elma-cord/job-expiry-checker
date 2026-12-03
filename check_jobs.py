@@ -12,6 +12,8 @@ from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 import aiohttp
+
+from workday_check import check_workday, is_workday
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 import requests
@@ -877,6 +879,20 @@ async def main_async(input_csv, out_csv, concurrency, timeout_s,
     print(f"Batch size: {batch_size} | Concurrency: {concurrency} | Timeout: {timeout_s}s | PW threads: {pw_threads}")
 
     fieldnames = ["url", "final_url", "domain", "status_code", "status", "evidence", "reason", "checked_at"]
+
+    # Workday jobs go through Workday's own job API, paced per company site (workday_check.py, Elma 3 Dec 2026),
+    # instead of a full browser page each, which Workday's firewall refused (HTTP 429).
+    wd_urls = [u for u in urls if is_workday(u)]
+    urls = [u for u in urls if not is_workday(u)]
+    if wd_urls:
+        print(f"\n--- Workday jobs ({len(wd_urls)} URLs, Workday API) ---")
+        wd_results = await check_workday(wd_urls, log=lambda s: print(s, flush=True))
+        append_rows(out_csv, wd_results, fieldnames)
+        if webhook_url:
+            try:
+                push_rows_to_sheets(webhook_url, sheet_name, wd_results)
+            except Exception as e:
+                print(f"WARNING: Failed to append Workday rows to Google Sheets: {type(e).__name__}: {e}")
 
     total = len(urls)
     processed = 0

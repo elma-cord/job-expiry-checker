@@ -43,7 +43,7 @@ REMOVE = os.environ.get("REMOVE_EXPIRED", "").strip().lower() == "true"
 MAX_REMOVE = int(os.environ.get("MAX_REMOVE") or 2000)
 CLAUDE_REMOVE = os.environ.get("CLAUDE_REMOVE", "").strip().lower() == "true"
 CLAUDE_MAX_REMOVE = int(os.environ.get("CLAUDE_MAX_REMOVE") or 600)
-# Elma 17 Nov 2026: press admin "Refresh last checked" after every finished check; 4 Dec: every morning run always.
+# Elma 17 Nov 2026: press admin "Refresh last checked" after every finished check; 4 Dec: every morning and midday run, always.
 # Repo variable REFRESH_LAST_CHECKED=off turns it off.
 REFRESH_LAST_CHECKED = os.environ.get("REFRESH_LAST_CHECKED", "").strip().lower() != "off"
 MEMORY_DAYS = 7
@@ -214,20 +214,15 @@ def build_daily_summary(today_rows):
 
 
 def refresh_last_checked(not_checked, failed):
-    """Refresh "last checked" on all external positions. The morning run always refreshes (Elma 4 Dec 2026: every
-    morning, whether or not the whole list was checked); the midday run only when its whole check finished."""
+    """Refresh "last checked" on all external positions after every run, morning and midday (Elma 4 Dec 2026: twice
+    a day, whether or not the whole list was checked). The report notes when part of the list was missed."""
     if not REFRESH_LAST_CHECKED:
         return "refresh turned off (REFRESH_LAST_CHECKED=off)"
     note = ""
-    if SLOT == "morning":
-        if not_checked:
-            note = f" (morning run refreshes anyway; {not_checked} listings were not checked)"
-        elif failed:
-            note = " (morning run refreshes anyway; removing expired jobs did not fully work)"
-    elif not_checked:
-        return f"NOT refreshed, {not_checked} listings were not checked"
+    if not_checked:
+        note = f" (refreshed anyway; {not_checked} listings were not checked)"
     elif failed:
-        return "NOT refreshed, removing expired jobs did not fully work"
+        note = " (refreshed anyway; removing expired jobs did not fully work)"
     try:
         status = cord_api.refresh_all_last_checked(cord_api.login())
     except SystemExit as e:

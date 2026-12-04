@@ -30,6 +30,7 @@ COOLDOWN_S = 60       # first wait after a 429 from a site (doubles each time, u
 MAX_COOLDOWN_S = 600
 MAX_TRIES = 4         # tries per job before giving up for this run
 MAX_PARALLEL_SITES = 12
+TIME_BUDGET_S = 170 * 60  # the whole Workday step stops after this; jobs not read by then stay CHECK_MANUALLY (4 Dec 2026)
 TIMEOUT_S = 25
 NOT_READ_PREFIX = "Workday API: not read"
 
@@ -187,12 +188,18 @@ async def check_workday(urls, log=print):
 
     done = [0]
     total = len(todo)
+    deadline = time.monotonic() + TIME_BUDGET_S
 
     async def run_site(host, jobs, session):
         site = sites[host]
         queue = [(u, p, 0) for u, p in jobs]
         while queue:
             u, p, tries = queue.pop(0)
+            if time.monotonic() > deadline:
+                results[u] = _row(u, "CHECK_MANUALLY", f"{NOT_READ_PREFIX} (time budget used up)",
+                                  "The Workday step ran out of time; try again next run.")
+                done[0] += 1
+                continue
             try:
                 results[u] = await _check(session, site, u, p)
             except RateLimited:
@@ -225,5 +232,6 @@ async def check_workday(urls, log=print):
 
     n429 = sum(s.n429 for s in sites.values())
     nreq = sum(s.nreq for s in sites.values())
-    log(f"Workday API done: {nreq} requests, {n429} refused (429)")
+    nbudget = sum(1 for r in results.values() if "time budget" in r["evidence"])
+    log(f"Workday API done: {nreq} requests, {n429} refused (429), {nbudget} not read (time budget)")
     return [results[u] for u in urls]

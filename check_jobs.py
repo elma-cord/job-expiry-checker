@@ -882,17 +882,14 @@ async def main_async(input_csv, out_csv, concurrency, timeout_s,
 
     # Workday jobs go through Workday's own job API, paced per company site (workday_check.py, Elma 3 Dec 2026),
     # instead of a full browser page each, which Workday's firewall refused (HTTP 429).
+    # It runs alongside the other batches (4 Dec 2026): it is mostly waiting between requests to each company
+    # site, and run one after the other the two together went past the 350-minute job limit (4 Dec chunk 4).
     wd_urls = [u for u in urls if is_workday(u)]
     urls = [u for u in urls if not is_workday(u)]
+    wd_task = None
     if wd_urls:
-        print(f"\n--- Workday jobs ({len(wd_urls)} URLs, Workday API) ---")
-        wd_results = await check_workday(wd_urls, log=lambda s: print(s, flush=True))
-        append_rows(out_csv, wd_results, fieldnames)
-        if webhook_url:
-            try:
-                push_rows_to_sheets(webhook_url, sheet_name, wd_results)
-            except Exception as e:
-                print(f"WARNING: Failed to append Workday rows to Google Sheets: {type(e).__name__}: {e}")
+        print(f"\n--- Workday jobs ({len(wd_urls)} URLs, Workday API, alongside the other batches) ---")
+        wd_task = asyncio.create_task(check_workday(wd_urls, log=lambda s: print(s, flush=True)))
 
     total = len(urls)
     processed = 0
@@ -917,6 +914,21 @@ async def main_async(input_csv, out_csv, concurrency, timeout_s,
             except Exception as e:
                 print(f"WARNING: Failed to append to Google Sheets: {type(e).__name__}: {e}")
                 print("Continuing; CSV is saved locally.")
+
+    if wd_task is not None:
+        try:
+            wd_results = await wd_task
+        except Exception as e:  # never lose the run over the Workday step: its jobs stay for a manual check
+            print(f"WARNING: Workday step failed: {type(e).__name__}: {e}")
+            from workday_check import _row, NOT_READ_PREFIX
+            wd_results = [_row(u, "CHECK_MANUALLY", f"{NOT_READ_PREFIX} ({type(e).__name__})",
+                               "The Workday step failed.") for u in wd_urls]
+        append_rows(out_csv, wd_results, fieldnames)
+        if webhook_url:
+            try:
+                push_rows_to_sheets(webhook_url, sheet_name, wd_results)
+            except Exception as e:
+                print(f"WARNING: Failed to append Workday rows to Google Sheets: {type(e).__name__}: {e}")
 
 
 def main():

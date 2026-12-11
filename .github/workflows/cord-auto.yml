@@ -60,6 +60,8 @@ jobs:
 
       - name: Wait for the window to open (UK time)
         id: wait
+        env:
+          EVENT_NAME: ${{ github.event_name }}
         run: python scripts/wait_for_slot.py "${{ steps.which.outputs.slot }}"
 
       - name: Skip if another run already covers this slot
@@ -68,7 +70,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SLOT: ${{ steps.wait.outputs.slot }}
           RUN_DATE: ${{ steps.wait.outputs.run_date }}
+          TOO_LATE: ${{ steps.wait.outputs.too_late }}
         run: |
+          if [ "$TOO_LATE" = "true" ]; then
+            # A backup cron GitHub started so late that it is before the next window (see wait_for_slot.py).
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            gh run cancel "${GITHUB_RUN_ID}" -R "${GITHUB_REPOSITORY}" || true
+            sleep 60
+            exit 0
+          fi
           if [ "$SLOT" = "now" ]; then echo "skip=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           # Look for any run of this slot created from 12h before the slot's start (UK time) onwards, not just the
           # last 10h: on 2 Dec the backup cron was created at 04:31, did the midday check, and the 12:00 run queued

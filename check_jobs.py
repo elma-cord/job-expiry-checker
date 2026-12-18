@@ -86,6 +86,10 @@ EXPIRED_FALSE_POSITIVE_GUARDS = [
     r"\baccepted\s+.{0,20}until\b",
     r"\bwill remain open\b",
     r"\buntil\s+(the\s+)?(position|role|job)\s+is\s+filled\b",
+    # 18 Dec 2026: standard notes on LIVE adverts, not proof the job closed
+    r"\b(might|may|can|could)\s+(be\s+)?close(d)?\b.{0,40}\b(before|early|prior)\b",   # M Group (eploy): "job adverts might be closed before the stated closing date"
+    # A&O Shearman: "No jobs available" inside the Related / Recently viewed / Saved jobs boxes (only that phrase is excused)
+    r"\b(recently viewed|saved jobs|related jobs|your job matches|similar jobs)\b.{0,80}\bno (open )?(positions?|jobs?|roles?|vacancies) (found|available|match)",
 ]
 
 # =======================================================================
